@@ -3,7 +3,14 @@
  * la funcion de la base a la que llama tampoco puede escribir.
  *
  * GET /api/decisiones
+ * GET /api/decisiones?estado=todas
  * Authorization: Bearer <clave del proyecto>
+ *
+ * Sin parametros salen solo las decisiones activas, que son las que mandan.
+ * Una inactiva es historia: sigue en Arboria y se lee pidiendolo a proposito,
+ * con estado=todas (la historia entera) o estado=inactiva (solo las
+ * retiradas). estado=activa es lo mismo que no decir nada. Es el mismo
+ * argumento y la misma regla que leer_decisiones en el conector.
  *
  * La misma clave que abre /api/roadmap. No hay una clave nueva que repartir ni
  * un permiso nuevo que conceder: una clave identifica un proyecto, y de ese
@@ -40,6 +47,8 @@ function claveDe(request: Request): string | null {
   return clave || null
 }
 
+const ESTADOS = ['activa', 'inactiva', 'todas']
+
 const STATUS: Record<string, number> = {
   server_not_configured: 500,
   roadmap_lookup_failed: 502,
@@ -54,9 +63,21 @@ export default async (request: Request): Promise<Response> => {
   const clave = claveDe(request)
   if (!clave) return fallo(401, 'unauthorized')
 
+  // Un estado que no existe no se traduce a ninguno: quien pide historia y
+  // recibe solo lo vigente no tiene como darse cuenta.
+  const estado = new URL(request.url).searchParams.get('estado') ?? 'activa'
+  if (!ESTADOS.includes(estado)) return fallo(400, 'invalid_estado')
+
   try {
     const documento = await decisionesDesdeRpc('decisiones_by_key', { api_key: clave })
-    return new Response(stringifyDecisionesJson(documento), { status: 200, headers: CABECERAS })
+    const decisiones =
+      estado === 'todas'
+        ? documento.decisiones
+        : documento.decisiones.filter((decision) => decision.estado === estado)
+    return new Response(stringifyDecisionesJson({ ...documento, decisiones }), {
+      status: 200,
+      headers: CABECERAS,
+    })
   } catch (error) {
     if (error instanceof ErrorDeLectura) return fallo(STATUS[error.codigo], error.codigo)
     return fallo(500, 'normalization_failed')

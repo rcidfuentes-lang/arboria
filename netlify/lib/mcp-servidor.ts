@@ -43,8 +43,11 @@ export const INSTRUCCIONES =
   'exportacion de Arboria. leer_nodo devuelve una fase concreta con sus hijas, ' +
   'para no tener que traerse el documento entero cuando solo interesa una rama. ' +
   'leer_decisiones devuelve las decisiones que Ruben ha escrito en ese proyecto: ' +
-  'que se decidio, cuando, por que, si sigue vigente o ya no, y si alguna norma ' +
-  'del repositorio la recoge. Ninguna herramienta escribe.'
+  'que se decidio, cuando, por que y si alguna norma del repositorio la recoge. ' +
+  'Por defecto solo devuelve las activas, que son la autoridad vigente; las ' +
+  'inactivas son historia y solo salen si se piden a proposito con ' +
+  'estado "todas" o "inactiva", o si se pide una por su numero. ' +
+  'Ninguna herramienta escribe.'
 
 // Codigos que el protocolo reserva, ademas de los de JSON-RPC.
 export const CODIGO_VERSION_NO_ADMITIDA = -32022
@@ -134,18 +137,27 @@ export const HERRAMIENTAS = [
       '"docs/SP3-canon.md", "apartado": "§7.5"}—, o null si no la recoge ' +
       'ninguno. En una decision activa, "norma" quiere decir que eso ya esta ' +
       'escrito como regla y que la decision y el documento tienen que decir lo ' +
-      'mismo. Cada decision esta activa o inactiva; una inactiva dice por que se ' +
-      'quito y que ocupa su sitio: si "inactivacion.sustituida_por" trae un ' +
-      'numero, es esa decision; si viene null, es su "norma" la que la recoge. ' +
-      'Sin argumentos devuelve todas, que es lo normal: son pocas. Los filtros ' +
-      'son para cuando ya se sabe que se busca, y si no casa ninguna la lista ' +
-      'vuelve vacia.',
+      'mismo. ' +
+      'Sin argumentos devuelve solo las decisiones activas: son la autoridad ' +
+      'vigente del proyecto y lo que hay que usar para trabajar. Una decision ' +
+      'inactiva ya no manda; se conserva como historia y no sale salvo que se ' +
+      'pida a proposito: estado "todas" para reconstruir la historia, las ' +
+      'sustituciones o lo que se decidio antes, o estado "inactiva" para ver ' +
+      'solo las retiradas. Pedir una decision por su numero la devuelve este ' +
+      'activa o inactiva, salvo que se diga tambien el estado. Una inactiva ' +
+      'trae "estado": "inactiva" y dice por que se quito y que ocupa su sitio: ' +
+      'si "inactivacion.sustituida_por" trae un numero, es esa decision; si ' +
+      'viene null, es su "norma" la que la recoge. Los filtros son para cuando ' +
+      'ya se sabe que se busca, se aplican sobre las activas salvo que se pida ' +
+      'otro estado, y si no casa ninguna la lista vuelve vacia.',
     inputSchema: {
       type: 'object',
       properties: {
         numero: {
           type: 'integer',
-          description: 'El numero de una decision concreta, si se sabe.',
+          description:
+            'El numero de una decision concreta, si se sabe. Sin "estado", la ' +
+            'devuelve aunque este inactiva.',
         },
         tema: {
           type: 'string',
@@ -157,8 +169,10 @@ export const HERRAMIENTAS = [
           type: 'string',
           enum: ['activa', 'inactiva', 'todas'],
           description:
-            'Por defecto "todas". Una decision inactiva sigue explicando por que se ' +
-            'hizo lo que se hizo, asi que no se esconde salvo que se pida.',
+            'Por defecto "activa": solo la autoridad vigente. "inactiva" deja solo ' +
+            'las retiradas y "todas" devuelve la historia completa; las dos hay que ' +
+            'pedirlas a proposito. Si se pide un "numero" sin estado, no se filtra ' +
+            'por estado.',
         },
         norma: {
           type: 'string',
@@ -299,6 +313,10 @@ async function ejecutar(
 /**
  * Las decisiones, con los filtros aplicados sobre el documento ya normalizado.
  *
+ * Sin estado dicho salen solo las activas, que son las que mandan; las
+ * inactivas son historia y se piden a proposito. /api/decisiones aplica la
+ * misma regla, y por eso las dos vias siguen devolviendo los mismos bytes.
+ *
  * Se filtra aqui y no en la base porque la base ya ha hecho lo unico que no se
  * puede hacer en otro sitio, que es decidir de que proyecto son. Un filtro por
  * tema es una comodidad de lectura, no una frontera de permisos, y hacerlo
@@ -322,7 +340,14 @@ async function decisiones(argumentos: unknown, contexto: Contexto, id: unknown):
     recogida?: unknown
   }
 
-  const estado = typeof peticion.estado === 'string' ? peticion.estado : 'todas'
+  const numero = typeof peticion.numero === 'number' ? peticion.numero : null
+
+  // Lo normal es leer solo las activas: una inactiva ya no manda, y un agente
+  // que pide el decisor sin mas tiene que recibir solo lo que manda. La
+  // historia se pide a proposito. Pedir un numero es pedir esa decision y no
+  // el decisor vigente, asi que sin estado dicho no se filtra por estado.
+  const estado =
+    typeof peticion.estado === 'string' ? peticion.estado : numero !== null ? 'todas' : 'activa'
   if (estado !== 'todas' && estado !== 'activa' && estado !== 'inactiva') {
     return textoDeHerramienta(
       'El argumento "estado" solo admite "activa", "inactiva" o "todas".',
@@ -333,7 +358,6 @@ async function decisiones(argumentos: unknown, contexto: Contexto, id: unknown):
   }
 
   const tema = typeof peticion.tema === 'string' ? peticion.tema.trim().toLowerCase() : ''
-  const numero = typeof peticion.numero === 'number' ? peticion.numero : null
   const norma = typeof peticion.norma === 'string' ? peticion.norma.trim().toLowerCase() : ''
 
   // "recogida" se lee solo si viene como booleano de verdad. Un "false" de

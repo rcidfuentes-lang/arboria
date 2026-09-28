@@ -968,9 +968,16 @@ console.log('\nEl decisor')
     return { texto: resultado.content[0].text, esError: resultado.isError === true }
   }
 
-  const todas = await leer({})
+  // Lo que recibe un agente que pide el decisor sin mas: solo lo que manda.
+  const vigentes = JSON.parse((await leer({})).texto)
+  comprobar('sin argumentos vienen solo las activas',
+    vigentes.decisiones.map((d) => d.numero).join(',') === '2,3')
+  comprobar('y ninguna inactiva',
+    vigentes.decisiones.every((d) => d.estado === 'activa' && d.inactivacion === null))
+
+  const todas = await leer({ estado: 'todas' })
   const documento = JSON.parse(todas.texto)
-  comprobar('sin filtros vienen las cuatro', documento.decisiones.length === 4)
+  comprobar('con estado "todas" vienen las cuatro', documento.decisiones.length === 4)
   comprobar('y en orden de numero',
     documento.decisiones.map((d) => d.numero).join(',') === '1,2,3,4')
   comprobar('con el proyecto al que da acceso el token',
@@ -991,13 +998,22 @@ console.log('\nEl decisor')
     documento.decisiones[1].corregida_el !== null &&
       documento.decisiones[2].corregida_el === null)
 
-  const porTema = JSON.parse((await leer({ tema: 'ARQUITECTURA' })).texto)
+  const porTema = JSON.parse((await leer({ tema: 'ARQUITECTURA', estado: 'todas' })).texto)
   comprobar('el filtro por tema no distingue mayusculas',
     porTema.decisiones.map((d) => d.numero).join(',') === '1,3')
+  const porTemaVigente = JSON.parse((await leer({ tema: 'arquitectura' })).texto)
+  comprobar('y sin estado se aplica sobre las activas',
+    porTemaVigente.decisiones.map((d) => d.numero).join(',') === '3')
 
   const activas = JSON.parse((await leer({ estado: 'activa' })).texto)
   comprobar('el filtro por estado deja solo las activas',
     activas.decisiones.map((d) => d.numero).join(',') === '2,3')
+  comprobar('y estado "activa" es lo mismo que no decir nada',
+    JSON.stringify(activas) === JSON.stringify(vigentes))
+
+  const inactivas = JSON.parse((await leer({ estado: 'inactiva' })).texto)
+  comprobar('estado "inactiva" deja solo las retiradas',
+    inactivas.decisiones.map((d) => d.numero).join(',') === '1,4')
 
   // La norma: lo que el conector tiene que dejar ver para que un agente pueda
   // preguntar que decisiones dependen de un documento antes de enmendarlo.
@@ -1010,21 +1026,30 @@ console.log('\nEl decisor')
   comprobar('el apartado puede faltar sin que falte la norma',
     JSON.parse((await leer({ numero: 4 })).texto).decisiones[0].norma.apartado === '§9.1')
 
-  const porNorma = JSON.parse((await leer({ norma: 'DOCS/sp3-CANON.md' })).texto)
+  const porNorma = JSON.parse((await leer({ norma: 'DOCS/sp3-CANON.md', estado: 'todas' })).texto)
   comprobar('el filtro por documento no distingue mayusculas',
     porNorma.decisiones.map((d) => d.numero).join(',') === '2,4')
+  const porNormaVigente = JSON.parse((await leer({ norma: 'docs/SP3-canon.md' })).texto)
+  comprobar('y sin estado deja fuera la que su norma retiro',
+    porNormaVigente.decisiones.map((d) => d.numero).join(',') === '2')
 
   const deOtroDocumento = JSON.parse((await leer({ norma: 'docs/otro.md' })).texto)
   comprobar('y un documento que no recoge nada devuelve la lista vacia',
     deOtroDocumento.decisiones.length === 0)
 
-  const recogidas = JSON.parse((await leer({ recogida: true })).texto)
+  const recogidas = JSON.parse((await leer({ recogida: true, estado: 'todas' })).texto)
   comprobar('recogida true deja las que estan en una norma',
     recogidas.decisiones.map((d) => d.numero).join(',') === '2,4')
+  const recogidasVigentes = JSON.parse((await leer({ recogida: true })).texto)
+  comprobar('y sin estado, solo las activas',
+    recogidasVigentes.decisiones.map((d) => d.numero).join(',') === '2')
 
-  const sinRecoger = JSON.parse((await leer({ recogida: false })).texto)
+  const sinRecoger = JSON.parse((await leer({ recogida: false, estado: 'todas' })).texto)
   comprobar('recogida false deja las que no estan en ninguna',
     sinRecoger.decisiones.map((d) => d.numero).join(',') === '1,3')
+  const sinRecogerVigentes = JSON.parse((await leer({ recogida: false })).texto)
+  comprobar('y sin estado, solo las activas',
+    sinRecogerVigentes.decisiones.map((d) => d.numero).join(',') === '3')
 
   const quedaPorEscribir = JSON.parse(
     (await leer({ estado: 'activa', recogida: false })).texto,
@@ -1046,10 +1071,25 @@ console.log('\nEl decisor')
       porNormaRetirada.inactivacion.motivo === 'Ya lo dice el canon.' &&
       porNormaRetirada.norma.documento === 'docs/SP3-canon.md')
 
+  // Pedir una por numero es pedir esa decision, no el decisor vigente.
+  const retiradaPorNumero = JSON.parse((await leer({ numero: 1 })).texto).decisiones
+  comprobar('por numero y sin estado, una inactiva sale igual',
+    retiradaPorNumero.length === 1 &&
+      retiradaPorNumero[0].numero === 1 &&
+      retiradaPorNumero[0].estado === 'inactiva' &&
+      retiradaPorNumero[0].inactivacion.sustituida_por === 3)
+  comprobar('pero si se dice el estado, se respeta',
+    JSON.parse((await leer({ numero: 1, estado: 'activa' })).texto).decisiones.length === 0)
+  comprobar('y con el estado que tiene, sale',
+    JSON.parse((await leer({ numero: 1, estado: 'inactiva' })).texto).decisiones.length === 1)
+
+  const herramienta = (await (await pedirMcp({ token: DEL_DECISOR, ...legado('tools/list', {}) })).json())
+    .result.tools.find((h) => h.name === 'leer_decisiones')
   comprobar('la descripcion de leer_decisiones habla de la norma',
-    (await (await pedirMcp({ token: DEL_DECISOR, ...legado('tools/list', {}) })).json())
-      .result.tools.find((herramienta) => herramienta.name === 'leer_decisiones')
-      .description.includes('norma'))
+    herramienta.description.includes('norma'))
+  comprobar('y dice que por defecto solo salen las activas',
+    herramienta.description.includes('Sin argumentos devuelve solo las decisiones activas') &&
+      herramienta.inputSchema.properties.estado.description.startsWith('Por defecto "activa"'))
 
   const una = JSON.parse((await leer({ numero: 2 })).texto)
   comprobar('el filtro por numero deja una', una.decisiones.length === 1 &&
@@ -1189,6 +1229,39 @@ console.log('\nLa API con clave Bearer sigue igual')
     'las decisiones salen iguales por la API y por el conector',
     bytesDelDecisorApi === bytesDelDecisorMcp,
   )
+  comprobar('/api/decisiones sin parametros devuelve solo las activas',
+    JSON.parse(bytesDelDecisorApi).decisiones.map((d) => d.numero).join(',') === '2,3')
+
+  const pedirDecisiones = (consulta) =>
+    endpointDecisiones(
+      new Request(`${ORIGEN}/api/decisiones${consulta}`, {
+        headers: { Authorization: `Bearer ${clave}` },
+      }),
+    )
+
+  const historiaApi = await pedirDecisiones('?estado=todas')
+  const bytesDeLaHistoriaApi = await historiaApi.text()
+  comprobar('/api/decisiones?estado=todas devuelve las cuatro',
+    historiaApi.status === 200 &&
+      JSON.parse(bytesDeLaHistoriaApi).decisiones.map((d) => d.numero).join(',') === '1,2,3,4')
+  const historiaMcp = await pedirMcp({
+    token: emitido.access_token,
+    ...legado('tools/call', { name: 'leer_decisiones', arguments: { estado: 'todas' } }),
+  })
+  comprobar('y la historia sale igual por la API y por el conector',
+    bytesDeLaHistoriaApi === (await historiaMcp.json()).result.content[0].text)
+
+  const soloActivasApi = await pedirDecisiones('?estado=activa')
+  comprobar('/api/decisiones?estado=activa es lo mismo que sin parametros',
+    (await soloActivasApi.text()) === bytesDelDecisorApi)
+
+  const soloInactivasApi = await pedirDecisiones('?estado=inactiva')
+  comprobar('/api/decisiones?estado=inactiva deja solo las retiradas',
+    JSON.parse(await soloInactivasApi.text()).decisiones.map((d) => d.numero).join(',') === '1,4')
+
+  const estadoRaro = await pedirDecisiones('?estado=dudosa')
+  comprobar('/api/decisiones con un estado inventado: 400',
+    estadoRaro.status === 400 && (await estadoRaro.json()).error === 'invalid_estado')
 
   const decisionesSinClave = await endpointDecisiones(new Request(`${ORIGEN}/api/decisiones`))
   comprobar('/api/decisiones sin clave: 401', decisionesSinClave.status === 401)

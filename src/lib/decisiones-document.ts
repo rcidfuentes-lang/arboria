@@ -145,7 +145,8 @@ export function stringifyDecisionesJson(valor: unknown) {
  *
  * El rastro entra por parametro, y no se deja fuera por comodidad, porque lo
  * que exporta la aplicacion tiene que ser exactamente lo que devuelve
- * /api/decisiones. Si aqui faltara, habria dos documentos distintos con el
+ * /api/decisiones?estado=todas: la exportacion lleva la historia entera, y la
+ * API sin parametros solo las activas. Si aqui faltara, habria dos documentos distintos con el
  * mismo nombre, que es el problema que el roadmap ya resolvio a base de pasar
  * todo por el mismo modulo.
  */
