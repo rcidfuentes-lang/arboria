@@ -5,7 +5,7 @@ no lleva cabecera de norma: la norma es de Songplay y este proyecto no lo es.
 
 Fecha: 15/09/2026.
 Punto de partida: `main` en `341ff33`, 28 commits.
-Entregado y **en servicio** en `https://arboria.rubenstuff.es/api/roadmap`.
+Entregado y **en servicio** en `https://arboraleda.netlify.app/api/roadmap`.
 
 ```
 …        Alta de la clave de lectura de Songplay      (migración)
@@ -512,7 +512,7 @@ de tamaño ni de huella al añadir la función, porque la función no entra en �
 
 Puesto en servicio el 15/09/2026. Migraciones aplicadas al proyecto alojado con
 `supabase db push`, código fusionado a `main` y desplegado por Netlify en
-`https://arboria.rubenstuff.es`.
+`https://arboraleda.netlify.app`.
 
 Contra la base real, con la clave anónima: la función existe y `anon` la
 ejecuta, `anon` ve cero filas en `roadmap_projects` y en `roadmap_api_keys`, y

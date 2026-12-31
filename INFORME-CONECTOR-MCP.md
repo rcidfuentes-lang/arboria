@@ -31,7 +31,7 @@ como material de verificación, en solo lectura. Ese repositorio sigue en
 La dirección que hay que pegar en claude.ai, después de desplegar:
 
 ```
-https://arboria.rubenstuff.es/mcp
+https://arboraleda.netlify.app/mcp
 ```
 
 Los pasos, en claude.ai (también valen en la aplicación de escritorio y en el
@@ -39,13 +39,31 @@ móvil, porque el conector se guarda en la cuenta):
 
 1. **Personalizar > Conectores**.
 2. **+ > Añadir conector personalizado**.
-3. Pegar `https://arboria.rubenstuff.es/mcp`. No hay que tocar «Configuración
+3. Pegar `https://arboraleda.netlify.app/mcp`. No hay que tocar «Configuración
    avanzada»: el cliente y la clave se dan de alta solos por registro dinámico.
 4. **Añadir**, y después **Conectar**. Se abre una ventana de Arboria.
 5. Si no hay sesión, iniciarla con el correo y la contraseña de siempre.
 6. Elegir el proyecto en el desplegable y pulsar **Autorizar la lectura**.
 7. Claude vuelve solo y el conector queda conectado, con dos herramientas:
    `leer_roadmap` y `leer_nodo`.
+
+Hay que volver a autorizar cada 90 días: el permiso caduca y no se alarga solo.
+
+### Si Arboria cambia de dirección
+
+El 31/12/2026 se dejó `arboria.rubenstuff.es`, porque el dominio caducaba, y se
+pasó a `https://arboraleda.netlify.app`. Para la siguiente mudanza (tarquina.es):
+
+1. En Netlify, proyecto `arboraleda`, añadir la dirección nueva. En el código no
+   hay nada que cambiar: la dirección sale de la petición. Si existiera la
+   variable `ARBORIA_ORIGEN`, manda ella: poner ahí la nueva.
+2. Comprobar el descubrimiento con las órdenes de §6.
+3. En Claude y en ChatGPT, quitar el conector y añadirlo con la dirección nueva
+   acabada en `/mcp`. Un permiso va atado a la dirección con la que se dio, así
+   que hay que autorizar otra vez.
+4. Si algún programa usa `/api/roadmap` o `/api/decisiones` con clave, cambiarle
+   solo la dirección: la clave sigue valiendo.
+5. Corregir la dirección en este documento.
 
 Para conectar un segundo proyecto se repite el proceso: sale otro conector, con
 su propio permiso. Un permiso no alcanza a más de un proyecto.
@@ -217,7 +235,7 @@ Ninguna respuesta asigna `Mcp-Session-Id`: cada petición se basta sola.
 
 El emisor y la identidad del recurso no están escritos en ningún fichero de
 configuración: se construyen con el protocolo y el host de la petición que
-llega. Así el conector funciona igual en `arboria.rubenstuff.es`, en un
+llega. Así el conector funciona igual en `arboraleda.netlify.app`, en un
 despliegue de prueba de Netlify y en local, sin que haya una dirección que
 actualizar en dos sitios.
 
@@ -417,16 +435,16 @@ Esto no se puede hacer desde aquí: hace falta acceso a Supabase y a Netlify.
 3. **Comprobar el descubrimiento**, que es lo primero que mira Claude:
 
    ```bash
-   curl -s https://arboria.rubenstuff.es/.well-known/oauth-protected-resource
+   curl -s https://arboraleda.netlify.app/.well-known/oauth-protected-resource
    ```
 
-   Tiene que decir `"resource": "https://arboria.rubenstuff.es/mcp"`. Si dijera
-   otro host, poner `ARBORIA_ORIGEN=https://arboria.rubenstuff.es` en las
+   Tiene que decir `"resource": "https://arboraleda.netlify.app/mcp"`. Si dijera
+   otro host, poner `ARBORIA_ORIGEN=https://arboraleda.netlify.app` en las
    variables de entorno de Netlify y volver a desplegar.
 
    ```bash
-   curl -s https://arboria.rubenstuff.es/.well-known/oauth-authorization-server
-   curl -si -X POST https://arboria.rubenstuff.es/mcp | head -3
+   curl -s https://arboraleda.netlify.app/.well-known/oauth-authorization-server
+   curl -si -X POST https://arboraleda.netlify.app/mcp | head -3
    ```
 
    La última tiene que dar `401` con la cabecera `WWW-Authenticate`.
@@ -435,7 +453,7 @@ Esto no se puede hacer desde aquí: hace falta acceso a Supabase y a Netlify.
 
    ```bash
    curl -s -H "Authorization: Bearer <la clave de Songplay>" \
-     https://arboria.rubenstuff.es/api/roadmap | shasum -a 256
+     https://arboraleda.netlify.app/api/roadmap | shasum -a 256
    ```
 
 5. **Añadir el conector** en claude.ai con los pasos del principio.
